@@ -5,9 +5,11 @@ import polars as pl
 import pandas as pd
 from typing import Any
 
+from dotenv import load_dotenv
 from src.executors.base_executor import BaseExecutor
 from src.infrastructure.models import PipelineConfig
 
+load_dotenv()
 logger = logging.getLogger(__name__)
 
 

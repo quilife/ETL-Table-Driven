@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import logging
+import os
+import polars as pl
+
 from pathlib import Path
 from typing import Any
-
-import polars as pl
+from sqlalchemy import create_engine
 
 from src.executors.base_executor import BaseExecutor
 from src.infrastructure.models import PipelineConfig
@@ -64,10 +66,16 @@ class PolarsExecutor(BaseExecutor):
         return pl.read_csv(path, **kwargs)
 
     def _read_json(self, cfg: dict) -> pl.DataFrame:
-        return pl.read_json(cfg["path"])
+        path = cfg["path"]
+        if is_s3_path(path):
+            return pl.read_json(path, storage_options=s3_storage_options())
+        return pl.read_json(path)
 
     def _read_ndjson(self, cfg: dict) -> pl.DataFrame:
-        return pl.read_ndjson(cfg["path"])
+        path = cfg["path"]
+        if is_s3_path(path):
+            return pl.read_ndjson(path, storage_options=s3_storage_options())
+        return pl.read_ndjson(path)
 
     def _read_postgres(self, cfg: dict) -> pl.DataFrame:
         from sqlalchemy import create_engine, text
@@ -144,8 +152,13 @@ class PolarsExecutor(BaseExecutor):
             if keys:
                 existing = existing.join(df.select(keys), on=keys, how="anti")
             combined = pl.concat([existing, df])
-        except (FileNotFoundError, Exception):
+        except FileNotFoundError:
             combined = df
+        except Exception as exc:
+            logger.warning(
+                f"[Polars] Could not read existing parquet at {path}: {exc}")
+            combined = df
+
         if is_s3_path(path):
             combined.write_parquet(path, storage_options=storage_opts)
         else:
@@ -200,8 +213,6 @@ class PolarsExecutor(BaseExecutor):
         partition_by: list, cfg: dict,
     ) -> None:
         """Write a Parquet file directly to S3 via Polars native storage_options."""
-        import tempfile
-        import os
         storage_opts = s3_storage_options()
 
         if partition_by:
@@ -228,8 +239,6 @@ class PolarsExecutor(BaseExecutor):
         path = cfg.get("path", "output/data.csv")
 
         if is_s3_path(path):
-            import tempfile
-            import os
             storage_opts = s3_storage_options()
             if mode == "append" and object_exists(path):
                 existing = pl.read_csv(path, storage_options=storage_opts)
@@ -256,8 +265,7 @@ class PolarsExecutor(BaseExecutor):
         conn.execute(f"INSERT INTO {table} SELECT * FROM df")
 
     def _write_postgres(self, df: pl.DataFrame, cfg: dict, mode: str) -> None:
-        from sqlalchemy import create_engine
-        import os
+
         db_url = cfg.get("db_url") or os.environ.get("ETL_TARGET_DB_URL", "")
         schema = cfg.get("schema", "public")
         table = cfg.get("table", "output")

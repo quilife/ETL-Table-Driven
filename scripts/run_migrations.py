@@ -3,8 +3,9 @@ from __future__ import annotations
 import argparse
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
-
+load_dotenv()
 MIGRATION_DIR = Path("migrations")
 MIGRATION_ORDER = [
     "001_etl_pipelines.sql",

@@ -4,9 +4,11 @@ import io
 import logging
 import os
 import tempfile
+from dotenv import load_dotenv
 from pathlib import Path
 from typing import Any
 
+load_dotenv()
 logger = logging.getLogger(__name__)
 
 
@@ -28,31 +30,30 @@ def parse_s3_path(path: str) -> tuple[str, str]:
 
 
 def s3_storage_options() -> dict[str, Any]:
-    """
-    Return a storage_options dict compatible with Polars, pandas, and fsspec.
-    Polars passes this directly to read_parquet / write_parquet / read_csv.
-
-    If AWS_ENDPOINT_URL is set, routes to MinIO / LocalStack automatically.
-    """
     opts: dict[str, Any] = {}
 
     key = os.environ.get("AWS_ACCESS_KEY_ID")
     secret = os.environ.get("AWS_SECRET_ACCESS_KEY")
     token = os.environ.get("AWS_SESSION_TOKEN")
     region = os.environ.get("AWS_DEFAULT_REGION", "ap-southeast-1")
-    endpoint = os.environ.get("AWS_ENDPOINT_URL")  # MinIO / LocalStack
+    endpoint = os.environ.get("AWS_ENDPOINT_URL")
 
+    # s3fs 2026.x uses 'key'/'secret'/'token' instead of aws_* prefixed names
     if key:
-        opts["aws_access_key_id"] = key
+        opts["key"] = key
     if secret:
-        opts["aws_secret_access_key"] = secret
+        opts["secret"] = secret
     if token:
-        opts["aws_session_token"] = token
+        opts["token"] = token
+
+    # region_name and endpoint_url must be nested inside client_kwargs
+    client_kwargs: dict[str, Any] = {}
     if region:
-        opts["region_name"] = region
+        client_kwargs["region_name"] = region
     if endpoint:
-        opts["endpoint_url"] = endpoint
-        opts["use_ssl"] = endpoint.startswith("https")
+        client_kwargs["endpoint_url"] = endpoint
+    if client_kwargs:
+        opts["client_kwargs"] = client_kwargs
 
     return opts
 

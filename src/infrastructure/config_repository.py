@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+from dotenv import load_dotenv
 from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any
 
 import duckdb
+
 
 from src.infrastructure.models import (
     ColumnMappingConfig,
@@ -14,6 +16,8 @@ from src.infrastructure.models import (
     TransformRuleConfig,
     ValidationRuleConfig,
 )
+
+load_dotenv()
 
 
 class ConfigRepository(ABC):

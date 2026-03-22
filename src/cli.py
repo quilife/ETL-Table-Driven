@@ -6,12 +6,13 @@ import typer
 
 from pathlib import Path
 from typing import Optional
+from dotenv import load_dotenv
 
 from rich.console import Console
 from rich.table import Table
 
 from src.core.pipeline_command import RunPipelineCommand, RunDomainCommand
-
+load_dotenv()
 
 app = typer.Typer(
     name="etl-table-driven",

@@ -1,0 +1,159 @@
+{
+	"pipeline": {
+		"pipeline_id": 1,
+		"pipeline_name": "finance_transactions_s3",
+		"domain": "finance_s3",
+		"dataset_key": "transactions",
+		"execution_engine": "polars",
+		"source_type": "csv",
+		"source_config": {
+			"path": "data/finance/raw/transactions.csv",
+			"delimiter": ",",
+			"encoding": "utf-8"
+		},
+		"target_type": "csv",
+		"target_config": {
+			"path": "s3://etl-archive/finance/transactions.csv"
+		},
+		"load_strategy": "append",
+		"is_incremental": true,
+		"watermark_column": "transaction_date",
+		"active": true
+	},
+	"column_mappings": [
+		{
+			"mapping_id": 1,
+			"pipeline_id": 1,
+			"source_column": "txn_id",
+			"target_column": "transaction_id",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "string",
+			"default_value": null
+		},
+		{
+			"mapping_id": 2,
+			"pipeline_id": 1,
+			"source_column": "acct_no",
+			"target_column": "account_number",
+			"is_pii": true,
+			"mask_strategy": "hash_sha256",
+			"cast_type": "string",
+			"default_value": null
+		},
+		{
+			"mapping_id": 3,
+			"pipeline_id": 1,
+			"source_column": "card_pan",
+			"target_column": "card_number",
+			"is_pii": true,
+			"mask_strategy": "mask_last4",
+			"cast_type": "string",
+			"default_value": null
+		},
+		{
+			"mapping_id": 4,
+			"pipeline_id": 1,
+			"source_column": "amt",
+			"target_column": "amount",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "float",
+			"default_value": null
+		},
+		{
+			"mapping_id": 5,
+			"pipeline_id": 1,
+			"source_column": "ccy",
+			"target_column": "currency_code",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "string",
+			"default_value": "USD"
+		},
+		{
+			"mapping_id": 6,
+			"pipeline_id": 1,
+			"source_column": "txn_dt",
+			"target_column": "transaction_date",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "date",
+			"default_value": null
+		},
+		{
+			"mapping_id": 7,
+			"pipeline_id": 1,
+			"source_column": "merchant_country",
+			"target_column": "merchant_country",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "string",
+			"default_value": null
+		},
+		{
+			"mapping_id": 8,
+			"pipeline_id": 1,
+			"source_column": "card_country",
+			"target_column": "card_issuer_country",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "string",
+			"default_value": null
+		},
+		{
+			"mapping_id": 9,
+			"pipeline_id": 1,
+			"source_column": "exchange_rate",
+			"target_column": "exchange_rate",
+			"is_pii": false,
+			"mask_strategy": null,
+			"cast_type": "float",
+			"default_value": "1.0"
+		}
+	],
+	"transform_rules": [
+		{
+			"rule_id": 1,
+			"pipeline_id": 1,
+			"target_column": "amount_usd",
+			"expression": "amount * exchange_rate",
+			"priority": 10,
+			"engine_filter": null
+		}
+	],
+	"validation_rules": [
+		{
+			"validation_id": 1,
+			"pipeline_id": 1,
+			"rule_name": "positive_amount",
+			"column_name": "amount",
+			"condition": "amount >= 0",
+			"severity": "error"
+		},
+		{
+			"validation_id": 2,
+			"pipeline_id": 1,
+			"rule_name": "valid_currency",
+			"column_name": "currency_code",
+			"condition": "currency_code IN ('PHP','USD','EUR','GBP','SGD','JPY','AUD')",
+			"severity": "error"
+		},
+		{
+			"validation_id": 3,
+			"pipeline_id": 1,
+			"rule_name": "txn_id_not_null",
+			"column_name": "transaction_id",
+			"condition": "transaction_id IS NOT NULL",
+			"severity": "error"
+		},
+		{
+			"validation_id": 4,
+			"pipeline_id": 1,
+			"rule_name": "valid_country",
+			"column_name": "merchant_country",
+			"condition": "merchant_country IS NOT NULL",
+			"severity": "warn"
+		}
+	]
+}
