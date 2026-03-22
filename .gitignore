@@ -18,6 +18,7 @@ env/
 # Data outputs (keep raw sample data, ignore processed)
 data/*/processed/
 data/*/output/
+data/*
 output/
 
 # Coverage
