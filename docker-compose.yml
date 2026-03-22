@@ -1,0 +1,114 @@
+services:
+  # ── PostgreSQL: Config Store (holds all ETL config tables) ──────────────────
+  postgres_config:
+    image: postgres:16-alpine
+    container_name: etl_postgres_config
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: etl_config
+      POSTGRES_USER: etl_user
+      POSTGRES_PASSWORD: etl_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_config_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d # auto-runs all migration SQL on first start
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U etl_user -d etl_config"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── PostgreSQL: Source DB (raw/staging data — pipeline reads from here) ─────
+  postgres_source:
+    image: postgres:16-alpine
+    container_name: etl_postgres_source
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: finance_raw
+      POSTGRES_USER: source_user
+      POSTGRES_PASSWORD: source_pass
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_source_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U source_user -d finance_raw"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── PostgreSQL: Target DB (curated/analytics data — pipeline writes here) ───
+  postgres_target:
+    image: postgres:16-alpine
+    container_name: etl_postgres_target
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: finance_analytics
+      POSTGRES_USER: target_user
+      POSTGRES_PASSWORD: target_pass
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_target_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U target_user -d finance_analytics"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  pgadmin:
+    image: dpage/pgadmin4
+    container_name: pgadmin
+    restart: always
+    ports:
+      - "5050:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@admin.com
+      PGADMIN_DEFAULT_PASSWORD: admin123
+    depends_on:
+      - postgres_config
+
+  # ── MinIO: S3-compatible object storage ─────────────────────────────────────
+  minio:
+    image: minio/minio:latest
+    container_name: etl_minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minio_admin
+      MINIO_ROOT_PASSWORD: minio_secret
+    ports:
+      - "9000:9000" # S3 API endpoint
+      - "9001:9001" # MinIO web console
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── MinIO bucket bootstrap (runs once, creates default buckets) ─────────────
+  minio_init:
+    image: minio/mc:latest
+    container_name: etl_minio_init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 minio_admin minio_secret;
+      mc mb --ignore-existing local/etl-raw;
+      mc mb --ignore-existing local/etl-curated;
+      mc mb --ignore-existing local/etl-delta;
+      mc mb --ignore-existing local/etl-archive;
+      echo 'Buckets ready.';
+      "
+    restart: "no"
+
+volumes:
+  postgres_config_data:
+  postgres_source_data:
+  postgres_target_data:
+  minio_data:
